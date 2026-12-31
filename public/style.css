@@ -1,0 +1,12 @@
+
+:root{font-family:Inter,system-ui,Arial,sans-serif;color:#f7f8fc;background:#10131c;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 0,#26334b 0,#10131c 48%);color:#f7f8fc}
+button,input{font:inherit}button{border:0;border-radius:13px;padding:14px 20px;font-weight:800;cursor:pointer;background:#6c5ce7;color:white}button:disabled{opacity:.4;cursor:not-allowed}
+#app{max-width:1100px;margin:auto;padding:24px}.loading,.center{text-align:center}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-size:clamp(28px,5vw,48px);font-weight:950;letter-spacing:-2px}.muted{color:#aab2c5}.panel{background:#1b2130;border:1px solid #30394c;border-radius:20px;padding:22px;margin:18px 0;box-shadow:0 15px 40px #0003}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.topic{background:#283248;border:1px solid #3b4964;text-align:left;min-height:76px}.topic.selected{background:#6c5ce7;border:2px solid #fff}
+input{width:100%;background:#111827;color:white;border:1px solid #46516a;border-radius:12px;padding:14px;margin:8px 0 14px}
+.big{font-size:clamp(28px,5vw,54px);font-weight:900}.stats{display:flex;gap:12px;flex-wrap:wrap}.stat{background:#252e41;border-radius:14px;padding:14px 18px;min-width:125px}.stat b{display:block;font-size:26px}
+.queue{font-size:20px;line-height:1.9}.queue .active{color:#8df0bd;font-weight:900}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}.option{min-height:76px;background:#34415a;text-align:left}.option:active{transform:scale(.98)}
+#qr{background:white;padding:12px;border-radius:12px;display:inline-block}.notice{padding:14px;border-radius:12px;background:#2a3448;margin:12px 0}.danger{background:#a83248}.success{background:#16764e}.hidden{display:none}
+@media(max-width:600px){#app{padding:14px}.options{grid-template-columns:1fr}.panel{padding:16px}}
