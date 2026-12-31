@@ -1,36 +1,55 @@
 <!doctype html>
 <html lang="az">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#5b35d5"><title>Bilik Oyunu</title>
-<link rel="stylesheet" href="/style.css">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bilik Oyunu</title><link rel="stylesheet" href="/style.css">
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
-<header><a class="brand" href="/">✦ Bilik Oyunu</a><span class="tag">Öyrən • Cavabla • Qazan</span></header>
-<main id="app">
-<section class="hero">
-  <div class="eyebrow">CANLI BİLİK YARIŞI</div><h1>Biliklərini <span>göstər!</span></h1>
-  <p>Öz oyununu yarat və ya PIN kodu ilə yarışa qoşul.</p>
-  <div class="choice">
-    <button class="primary" id="showJoin">Oyuna qoşul</button>
-    <button class="secondary" id="showHost">Oyun yarat</button>
-  </div>
-</section>
-<section id="joinPanel" class="panel hidden">
-  <button class="back" id="backJoin">← Geri</button><h2>Oyuna qoşul</h2>
-  <label>6 rəqəmli PIN kodu</label><input id="pinInput" inputmode="numeric" maxlength="6" placeholder="123456">
-  <label>Adınız</label><input id="nameInput" maxlength="22" placeholder="Adınızı yazın">
-  <button class="primary full" id="joinBtn">Daxil ol</button><p class="error" id="joinError"></p>
-</section>
-<section id="hostPanel" class="panel hidden">
-  <button class="back" id="backHost">← Geri</button><h2>Yeni oyun yarat</h2>
-  <label>Oyunun adı</label><input id="quizTitle" value="Bilik Oyunu — Ümumi bilik">
-  <div class="builderHead"><h3>Suallar</h3><button class="secondary small" id="addQuestion">+ Sual əlavə et</button></div>
-  <div id="questions"></div>
-  <button class="primary full" id="createBtn">Oyunu başlatmağa hazırla</button><p class="error" id="hostError"></p>
-</section>
-<section id="gamePanel" class="panel hidden"></section>
-</main>
-<footer>© 2026 Bilik Oyunu · Azərbaycan dilində bilik yarışı</footer>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js"></script>
+  <main class="shell">
+    <header><div class="logo">⚡ BİLİK OYUNU</div><div class="tag">Düşün. Bas. Qazan.</div></header>
+    <section id="home" class="panel">
+      <p class="eyebrow">REAL-TIME QUIZ</p><h1>Bilik yarışına<br><span>hazırsan?</span></h1>
+      <p class="muted">Aparıcı yeni oyun yarada bilər, iştirakçılar PIN kodu və ya QR ilə qoşula bilər.</p>
+      <div class="home-actions"><button id="showHost" class="primary">Oyun yarat</button><button id="showJoin" class="secondary">Oyuna qoşul</button></div>
+    </section>
+    <section id="hostSetup" class="panel hidden">
+      <button class="back" data-home>← Geri</button><p class="eyebrow">APARICI PANELİ</p><h2>Yeni oyun yarat</h2>
+      <label>Suallar (JSON formatı)</label>
+      <textarea id="questionsInput" rows="13"></textarea>
+      <p class="hint">Hər sualda 4 variant olmalıdır. correct: 0, 1, 2 və ya 3 (düzgün cavabın sıra nömrəsi).</p>
+      <button id="createRoom" class="primary wide">Oyun yarat</button><p id="setupError" class="error"></p>
+    </section>
+    <section id="joinPanel" class="panel hidden">
+      <button class="back" data-home>← Geri</button><p class="eyebrow">İŞTİRAKÇI</p><h2>Oyuna qoşul</h2>
+      <label>PIN kodu</label><input id="pinInput" inputmode="numeric" maxlength="6" placeholder="123456">
+      <label>Adınız</label><input id="nameInput" maxlength="30" placeholder="Adınızı yazın">
+      <button id="joinBtn" class="primary wide">Qoşul</button><p id="joinError" class="error"></p>
+    </section>
+    <section id="hostRoom" class="panel hidden">
+      <div class="room-top"><div><p class="eyebrow">OYUN PIN KODU</p><div id="hostPin" class="pin">------</div></div><div id="qr" class="qr"></div></div>
+      <p class="muted center">İştirakçılar QR kodu skan etsin və ya PIN-i daxil etsin.</p>
+      <h2>İştirakçılar <span id="playerCount" class="count">0</span></h2><div id="players" class="players"></div>
+      <button id="startBtn" class="primary wide">Oyuna başla</button><p id="hostError" class="error"></p>
+    </section>
+    <section id="hostGame" class="panel hidden">
+      <div class="gamebar"><span>PIN <b id="gamePin"></b></span><span id="progress">Sual 1</span></div>
+      <p class="eyebrow">SUAL</p><h2 id="hostQuestion" class="question">Sual yüklənir...</h2>
+      <div id="hostStatus" class="status">İlk cavabı gözləyirik...</div>
+      <div id="hostResult" class="result"></div>
+      <div id="hostPlayers" class="players compact"></div>
+      <div class="host-controls"><button id="nextPlayerBtn" class="secondary hidden">Növbəti oyunçu</button><button id="nextQuestionBtn" class="primary hidden">Növbəti sual →</button><button id="endBtn" class="danger">Oyunu bitir</button></div>
+    </section>
+    <section id="playerWait" class="panel hidden">
+      <p class="eyebrow">OYUNÇU PANELİ</p><div class="playerHello">Salam, <b id="playerName"></b>!</div>
+      <div id="playerWaitText" class="status">Aparıcı oyunu başladır...</div>
+      <button id="buzzBtn" class="buzz hidden">CAVAB VER!</button>
+      <div id="playerMessage" class="muted center"></div>
+      <div id="answerArea" class="hidden"><h2 id="playerQuestion"></h2><div id="answerOptions" class="answers"></div></div>
+    </section>
+    <section id="finished" class="panel hidden"><p class="eyebrow">OYUN BİTDİ</p><h1>Əla oyun! 🎉</h1><h2>Yekun nəticələr</h2><div id="finalScores" class="players"></div><button class="primary wide" data-home>Əsas səhifə</button></section>
+    <footer>Bilik Oyunu · Live Quiz</footer>
+  </main>
+  <script src="/app.js"></script>
 </body></html>

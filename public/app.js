@@ -1,78 +1,57 @@
 const socket = io();
 const $ = id => document.getElementById(id);
-const panels = ["joinPanel","hostPanel","gamePanel"];
-let role=null, pin=null, playerId=null, questions=[], currentRoom=null, timerInterval=null, answered=false;
-const defaultQuestions = [
- {text:"Azərbaycanın paytaxtı hansı şəhərdir?",options:["Gəncə","Bakı","Şəki","Lənkəran"],correct:1},
- {text:"Dünyanın ən böyük okeanı hansıdır?",options:["Atlantik","Hind","Sakit","Şimal Buzlu"],correct:2},
- {text:"Bir ildə neçə ay var?",options:["10","11","12","13"],correct:2}
+const sections = ["home","hostSetup","joinPanel","hostRoom","hostGame","playerWait","finished"];
+function show(id){sections.forEach(x=>$(x).classList.toggle("hidden",x!==id));}
+document.querySelectorAll("[data-home]").forEach(b=>b.onclick=()=>show("home"));
+$("showHost").onclick=()=>show("hostSetup"); $("showJoin").onclick=()=>show("joinPanel");
+const starter = [
+ {question:"Toyota avtomobil markası hansı ölkədə yaradılıb?",options:["ABŞ","Almaniya","Yaponiya","İtaliya"],correct:2},
+ {question:"Ferrari şirkətinin qurucusu kimdir?",options:["Enzo Ferrari","Henry Ford","Ferdinand Porsche","Soichiro Honda"],correct:0},
+ {question:"Ford Model T ilk dəfə hansı ildə istehsal olunub?",options:["1898","1908","1918","1928"],correct:1},
+ {question:"“Leyli və Məcnun” operasının bəstəkarı kimdir?",options:["Qara Qarayev","Fikrət Əmirov","Üzeyir Hacıbəyli","Arif Məlikov"],correct:2},
+ {question:"Azərbaycanın ilk qadın pilotu kim olub?",options:["Sara Aşurbəyli","Leyla Məmmədbəyova","Zərifə Əliyeva","Hökumə Qurbanova"],correct:1},
+ {question:"“Xəmsə” əsərinin müəllifi kimdir?",options:["Nizami Gəncəvi","Füzuli","Xaqani","Məhəmməd Füzuli"],correct:0},
+ {question:"Həzi Aslanov hansı fəxri ada iki dəfə layiq görülüb?",options:["Azərbaycanın Milli Qəhrəmanı","Sovet İttifaqı Qəhrəmanı","Əmək Qəhrəmanı","Xalq artisti"],correct:1},
+ {question:"“My Heart Will Go On” mahnısını kim ifa edib?",options:["Adele","Whitney Houston","Celine Dion","Madonna"],correct:2},
+ {question:"“Xaç atası” filminin musiqisini kim bəstələyib?",options:["Hans Zimmer","Nino Rota","John Williams","Ennio Morricone"],correct:1},
+ {question:"“Star Wars” musiqisinin bəstəkarı kimdir?",options:["John Williams","Danny Elfman","James Horner","Howard Shore"],correct:0}
 ];
-function show(id){panels.forEach(p=>$(p).classList.toggle("hidden",p!==id));document.querySelector(".hero").classList.toggle("hidden",!!id);$("app").scrollIntoView({behavior:"smooth"});}
-$("showJoin").onclick=()=>show("joinPanel"); $("showHost").onclick=()=>{show("hostPanel");if(!questions.length){questions=defaultQuestions.map(q=>({...q,options:[...q.options]}));renderBuilder();}};
-$("backJoin").onclick=$("backHost").onclick=()=>{show("");document.querySelector(".hero").classList.remove("hidden");};
-function renderBuilder(){
- $("questions").innerHTML="";
- questions.forEach((q,i)=>{
-  const card=document.createElement("div");card.className="qcard";
-  card.innerHTML=`<div class="qtop"><b>Sual ${i+1}</b><button type="button" data-remove="${i}">Sil</button></div><input data-text="${i}" placeholder="Sualın mətni" value="${esc(q.text)}"><div class="options">${q.options.map((o,j)=>`<div class="opt"><input type="radio" name="correct${i}" data-correct="${i}" value="${j}" ${q.correct===j?"checked":""}><input data-option="${i},${j}" value="${esc(o)}" placeholder="Cavab ${j+1}"></div>`).join("")}</div><p class="muted">Düzgün cavabı dairə ilə seçin.</p>`;
-  $("questions").appendChild(card);
- });
- $("questions").querySelectorAll("[data-remove]").forEach(b=>b.onclick=()=>{questions.splice(+b.dataset.remove,1);renderBuilder();});
- $("questions").querySelectorAll("[data-text]").forEach(e=>e.oninput=()=>questions[+e.dataset.text].text=e.value);
- $("questions").querySelectorAll("[data-option]").forEach(e=>e.oninput=()=>{let [i,j]=e.dataset.option.split(",").map(Number);questions[i].options[j]=e.value;});
- $("questions").querySelectorAll("[data-correct]").forEach(e=>e.onchange=()=>questions[+e.dataset.correct].correct=+e.value);
-}
-$("addQuestion").onclick=()=>{questions.push({text:"",options:["","","",""],correct:0});renderBuilder();};
-$("createBtn").onclick=()=>{
- $("hostError").textContent="";
- if(!questions.length || questions.some(q=>!q.text.trim()||q.options.some(o=>!o.trim())))return $("hostError").textContent="Bütün sual və cavab xanalarını doldurun.";
- role="host";
- socket.emit("host:create",{title:$("quizTitle").value,questions},res=>{
-  if(!res?.ok)return $("hostError").textContent=res?.error||"Oyun yaratmaq mümkün olmadı.";
-  pin=res.pin;document.querySelector(".hero").classList.add("hidden");show("gamePanel");renderHostLobby();
- });
+$("questionsInput").value=JSON.stringify(starter,null,2);
+let pin=null, role=null, myName="", hostState=null, myTurn=false;
+function renderPlayers(target,list){$(target).innerHTML=list.map(p=>`<div class="player-row"><span>${escapeHtml(p.name)}</span><b>${p.score} xal</b></div>`).join("")||'<div class="muted">Hələ iştirakçı yoxdur.</div>';}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+$("createRoom").onclick=()=>{
+ try{const questions=JSON.parse($("questionsInput").value);socket.emit("create-room",{questions},res=>{if(!res?.ok){$("setupError").textContent=res?.error||"Xəta";return;}pin=res.pin;role="host";$("hostPin").textContent=pin;const joinUrl=location.origin+"/?room="+pin;$("qr").innerHTML="";new QRCode($("qr"),{text:joinUrl,width:110,height:110});show("hostRoom");});}
+ catch(e){$("setupError").textContent="JSON formatını yoxlayın: "+e.message;}
 };
-function renderHostLobby(){
- $("gamePanel").innerHTML=`<div class="center"><div class="eyebrow">OYUN OTAĞI HAZIRDIR</div><h2>İştirakçıları dəvət et</h2><div class="muted">PIN KODU</div><div class="roompin">${pin}</div><img class="qr" id="qrImg" alt="Oyuna qoşulmaq üçün QR kod"><p class="muted">QR kodu skan et və ya PIN kodunu daxil et.</p><h3>Qoşulan iştirakçılar</h3><div class="players" id="players"></div><button class="primary full" id="startGame">Oyuna başla</button><p class="error" id="hostLiveError"></p></div>`;
- const url=location.origin+"/?pin="+pin; $("qrImg").src="/qr?"; // QR generated locally below using public QR endpoint
- fetch("/qr?text="+encodeURIComponent(url)).then(r=>r.json()).then(d=>$("qrImg").src=d.data);
- $("startGame").onclick=()=>socket.emit("host:start",{pin},r=>{if(!r?.ok)$("hostLiveError").textContent=r?.error||"Oyun başlatılmadı.";});
-}
-$("joinBtn").onclick=()=>{const p=$("pinInput").value.trim(),n=$("nameInput").value.trim();$("joinError").textContent="";
- socket.emit("player:join",{pin:p,name:n},res=>{if(!res?.ok)return $("joinError").textContent=res?.error||"Qoşulmaq mümkün olmadı.";role="player";pin=p;playerId=res.playerId;document.querySelector(".hero").classList.add("hidden");show("gamePanel");$("gamePanel").innerHTML=`<div class="center"><div class="eyebrow">SƏN OYUNDASAN</div><h2>${esc(res.title)}</h2><p class="muted">Aparıcının oyuna başlamasını gözlə.</p><div class="roompin">✦</div><b>${esc(n)}</b></div>`;});
-};
-function renderPlayers(players){const el=$("players");if(!el)return;el.innerHTML=players.map(p=>`<span class="player">${esc(p.name)}</span>`).join("")||'<span class="muted">Hələ heç kim qoşulmayıb.</span>';}
-function leaderboard(list){return `<h3>Reytinq cədvəli</h3>${list.map((p,i)=>`<div class="leader"><span>${i+1}. ${esc(p.name)}</span><span>${p.score} xal</span></div>`).join("")||'<p class="muted">Nəticə yoxdur.</p>'}`;}
-socket.on("room:update",room=>{
- currentRoom=room;
- if(role==="host"){
-  if(room.status==="lobby"){renderPlayers(room.players);return;}
-  if(room.status==="question"){renderHostQuestion(room);return;}
-  if(room.status==="results"){renderHostResults(room);return;}
-  if(room.status==="finished"){renderHostFinished(room);return;}
- }
- if(role==="player"){
-  if(room.status==="question")renderPlayerQuestion(room);
-  if(room.status==="results")renderPlayerResults(room);
-  if(room.status==="finished")renderPlayerFinished(room);
- }
+$("joinBtn").onclick=()=>{const p=$("pinInput").value.trim(),n=$("nameInput").value.trim();socket.emit("join-room",{pin:p,name:n},res=>{if(!res?.ok){$("joinError").textContent=res?.error||"Qoşulmaq mümkün olmadı";return;}pin=p;role="player";myName=n;$("playerName").textContent=n;show("playerWait");$("playerWaitText").textContent="Aparıcının oyunu başlatmasını gözləyirik...";});};
+$("startBtn").onclick=()=>socket.emit("start-game",{pin});
+$("buzzBtn").onclick=()=>{if(!pin)return;$("buzzBtn").disabled=true;$("buzzBtn").textContent="GÖZLƏYİN...";socket.emit("buzz",{pin});};
+$("nextPlayerBtn").onclick=()=>socket.emit("next-player",{pin});
+$("nextQuestionBtn").onclick=()=>socket.emit("next-question",{pin});
+$("endBtn").onclick=()=>socket.emit("end-game",{pin});
+socket.on("host-error",msg=>$("hostError").textContent=msg);
+socket.on("state",state=>{
+ if(role!=="player")return;
+ if(state.status==="playing"){
+   $("playerWaitText").textContent=state.phase==="buzzer"?"Hazır ol! İlk basan cavab verir.":state.buzzed?`${state.buzzed.name} cavab verir.`:"";
+   if(state.phase==="buzzer"){myTurn=false;$("answerArea").classList.add("hidden");$("buzzBtn").disabled=false;$("buzzBtn").textContent="CAVAB VER!";$("buzzBtn").classList.remove("hidden");$("playerMessage").textContent="Sualı böyük ekrandan izlə və ilk sən bas!";}
+   else if(state.buzzed?.id===socket.id && state.phase==="answering"){ $("buzzBtn").classList.add("hidden");}
+   else {$("buzzBtn").classList.add("hidden");$("answerArea").classList.add("hidden");$("playerMessage").textContent=state.buzzed?`${state.buzzed.name} cavab seçir.`:"Cavab hüququ gözlənilir.";}
+   if(state.phase==="answered-wrong"||state.phase==="answered-correct"){$("buzzBtn").classList.add("hidden");$("answerArea").classList.add("hidden");$("playerMessage").textContent=state.lastResult?.correct?"Düzgün cavab!":"Cavab qeydə alındı.";}
+ }else if(state.status==="finished"){renderPlayers("finalScores",state.scores);show("finished");}
 });
-function renderHostQuestion(r){
- $("gamePanel").innerHTML=`<div class="center"><div class="eyebrow">SUAL ${r.questionIndex+1} / ${r.totalQuestions}</div><div class="gameq"><h2>${esc(r.question.text)}</h2></div><div class="answerGrid">${r.question.options.map((o,i)=>`<div class="answer">${["◆","●","▲","■"][i]} ${esc(o)}</div>`).join("")}</div><p class="stat">${r.players.filter(p=>p.answered).length} / ${r.players.length} cavab verdi</p><div class="bar"><span style="width:${100*r.players.filter(p=>p.answered).length/Math.max(1,r.players.length)}%"></span></div><button class="primary full" id="reveal">Nəticələri göstər</button></div>`;
- $("reveal").onclick=()=>socket.emit("host:reveal",{pin});
-}
-function renderHostResults(r){
- $("gamePanel").innerHTML=`<div class="center"><div class="eyebrow">CAVABLAR TAMAMLANDI</div><h2>${esc(r.question?.text||"Nəticələr")}</h2><p class="muted">Düzgün cavab: ${esc(r.question?.options[r.question?.correct]||"")}</p>${leaderboard(r.leaderboard)}<button class="primary full" id="next">${r.questionIndex+1>=r.totalQuestions?"Yekun nəticələr":"Növbəti sual"}</button></div>`;
- $("next").onclick=()=>socket.emit("host:next",{pin});
-}
-function renderHostFinished(r){$("gamePanel").innerHTML=`<div class="center"><div class="eyebrow">OYUN BİTDİ</div><h2>Qaliblər bəllidir! 🏆</h2>${leaderboard(r.leaderboard)}<button class="secondary full" onclick="location.reload()">Yeni oyun yarat</button></div>`;}
-function renderPlayerQuestion(r){
- answered=false;
- $("gamePanel").innerHTML=`<div class="center"><div class="eyebrow">SUAL ${r.questionIndex+1} / ${r.totalQuestions}</div><div class="gameq"><h2>${esc(r.question.text)}</h2></div><div class="answerGrid">${r.question.options.map((o,i)=>`<button class="answer" data-answer="${i}">${["◆","●","▲","■"][i]}<br>${esc(o)}</button>`).join("")}</div><p class="muted" id="answerMsg">Cavabını seç!</p></div>`;
- $("gamePanel").querySelectorAll("[data-answer]").forEach(b=>b.onclick=()=>{if(answered)return;answered=true;socket.emit("player:answer",{pin,answer:+b.dataset.answer},res=>{$("answerMsg").textContent=res?.ok?(res.correct?"Əla! Düzgün cavabdır.":"Cavab qəbul edildi."):"Cavab göndərilmədi.";});$("gamePanel").querySelectorAll("[data-answer]").forEach(x=>x.disabled=true);});
-}
-function renderPlayerResults(r){$("gamePanel").innerHTML=`<div class="center"><div class="eyebrow">NƏTİCƏLƏR</div><h2>Cavablar tamamlandı!</h2>${leaderboard(r.leaderboard)}<p class="muted">Aparıcının növbəti sualını gözlə.</p></div>`;}
-function renderPlayerFinished(r){$("gamePanel").innerHTML=`<div class="center"><div class="eyebrow">OYUN BİTDİ</div><h2>Əla iştirak etdin! 🏆</h2>${leaderboard(r.leaderboard)}</div>`;}
-socket.on("room:closed",()=>{$("gamePanel").innerHTML='<div class="center"><h2>Oyun bağlandı</h2><p class="muted">Yeni oyuna qoşulmaq üçün ana səhifəyə qayıdın.</p><button class="primary" onclick="location.reload()">Ana səhifə</button></div>';});
-function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-const queryPin=new URLSearchParams(location.search).get("pin");if(queryPin){$("pinInput").value=queryPin;show("joinPanel");}
+socket.on("your-turn",data=>{myTurn=true;$("buzzBtn").classList.add("hidden");$("answerArea").classList.remove("hidden");$("playerQuestion").textContent=data.question;$("playerMessage").textContent="Sən birinci oldun! Cavabını seç."; $("answerOptions").innerHTML="";data.options.forEach((opt,i)=>{const b=document.createElement("button");b.className="answer";b.textContent="ABCD"[i]+". "+opt;b.onclick=()=>{if(!myTurn)return;myTurn=false;[...$("answerOptions").children].forEach(x=>x.disabled=true);socket.emit("submit-answer",{pin,choice:i});$("playerMessage").textContent="Cavab göndərildi. Aparıcının nəticəsini gözlə.";};$("answerOptions").appendChild(b);});});
+socket.on("answer-result",r=>{$("playerMessage").textContent=r.correct?"🎉 Düzgün cavab! +1000 xal":"Bu dəfə alınmadı. Aparıcı növbəti oyunçunu seçə bilər.";});
+socket.on("host-state",s=>{
+ if(role!=="host")return;hostState=s;
+ if(s.status==="lobby"){show("hostRoom");$("playerCount").textContent=s.players.length;renderPlayers("players",s.players);return;}
+ if(s.status==="finished"){renderPlayers("finalScores",s.scores);show("finished");return;}
+ show("hostGame");$("gamePin").textContent=s.pin;$("progress").textContent=`Sual ${s.index+1} / ${s.total}`;$("hostQuestion").textContent=s.question;renderPlayers("hostPlayers",s.players);
+ $("nextPlayerBtn").classList.toggle("hidden",s.phase!=="answered-wrong");$("nextQuestionBtn").classList.toggle("hidden",s.phase!=="answered-correct");
+ if(s.phase==="buzzer"){$("hostStatus").textContent="İlk cavabı gözləyirik...";$("hostResult").textContent="";}
+ if(s.phase==="answering"){$("hostStatus").textContent=`${s.buzzed?.name||"Oyunçu"} cavab seçir...`;$("hostResult").textContent="";}
+ if(s.phase==="answered-wrong"){$("hostStatus").textContent="Yanlış cavab. Növbəti oyunçunu seçə bilərsiniz.";$("hostResult").textContent=`${s.lastResult.name} — yanlış cavab. Düzgün variant: ${"ABCD"[s.lastResult.correctIndex]}. ${s.options[s.lastResult.correctIndex]}`;}
+ if(s.phase==="answered-correct"){$("hostStatus").textContent="Düzgün cavab! Növbəti suala keçə bilərsiniz.";$("hostResult").textContent=`${s.lastResult.name} +1000 xal`;}
+});
+const params=new URLSearchParams(location.search);if(params.get("room")){$("pinInput").value=params.get("room");show("joinPanel");}
